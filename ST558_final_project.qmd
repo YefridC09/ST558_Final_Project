@@ -62,4 +62,187 @@ Now we are going to create the folds that are going to be used for the 5-fold cr
 store_folds <- vfold_cv(store_train, v = 5)
 ```
 
-The selected metric for this project is root mean squared error
+#### Metric selection
+
+The selected metric for this project is root mean squared error (`RMSE`), this selection is done because my response variable is numeric, also in this way it is easier to understand the dimension of the error, since we swuare the error but at the end we perform the squared root of the variable.
+
+### Model fitting
+
+#### Recipe
+
+We are going to create a recipe to define the response, the predictors, and the variables that are going to be ignored in our modeling.
+
+We are going to keep only the variables that are being used as predictors, all
+the other variables are going to be updated as `"ID"` role.
+
+Also, we are going to normalize numeric variables, and create dummy variables for the two categorical predictors.
+
+```{r}
+store_rec <- 
+  recipe(profit ~ ., data = store_train) |>
+  update_role(product_name, row_id, order_id, order_date, ship_date,
+              ship_mode, customer_id, country, customer_name, city, 
+              state, region,product_id, sub_category, quantity, 
+              postal_code, new_role = "ID") |>
+  step_normalize(all_numeric_predictors()) |>
+  step_dummy(all_nominal_predictors())
+  
+```
+
+Here we check that the transformations work
+```{r}
+store_rec |>
+  prep(training = store_train) |>
+  bake(new_data = store_train)
+```
+
+
+#### Regression tree
+
+The model here used is regression tree, this is because of the nature of the response variable, which for this case is a numeric variable.
+
+Regression tree is a non-linear model that will split upa predictor space into regions, and on each region, a different prediction can be made using mean observations in the region as the prediction.
+
+We are going to create the model and the engine, ensuring that there is a set up for tuning.
+```{r}
+tree_mod <- decision_tree(tree_depth = tune(),
+                          min_n = 20,
+                          cost_complexity = tune()) |>
+  set_engine("rpart") |>
+  set_mode("regression")
+```
+
+Now we define the workflow
+
+```{r}
+tree_wfl <- workflow() |>
+  add_recipe(store_rec) |>
+  add_model(tree_mod)
+```
+
+We need to define a grid for the parameters to be tuned
+```{r}
+tree_grid <- grid_regular(cost_complexity(),
+                          tree_depth(),
+                          levels = c(5, 5))
+```
+
+And now we can fit the tree using resamples
+
+```{r}
+tree_fits <- tree_wfl|>
+  tune_grid(resamples = store_folds,
+            grid = tree_grid,
+            metrics = metric_set(rmse))
+```
+
+with these, we are going to get the best parameters, and fit it to the entire training set
+
+```{r}
+tree_best_param <- select_best(tree_fits, metric = "rmse")
+tree_best_param
+```
+We fit the model to the training set first using the `finalize_workflow()` function
+```{r}
+tree_final_wfl <- tree_wfl |>
+  finalize_workflow(tree_best_param)
+```
+
+And using the Last fit, also we are going to use the collect metrics for this model.
+```{r}
+tree_final_fit <- tree_final_wfl |>
+  last_fit(store_split, 
+           metrics = metric_set(rmse))
+
+tree_final_fit |>
+  collect_metrics()
+```
+
+#### Random forest
+
+Random forest is model that uses bagging to fit multiple trees to the data, and obtain predictions out of the data set, and average the results in some way for final prediction, an advantage is that it does not use all the predictors at each step, but use subsets for each prediction, reducing the correlation between preditions due to a strong predictor.
+
+For this process we are going to use the same recipe used for the regression tree.
+
+First we define the model
+
+```{r}
+rf_mod <- rand_forest(mtry = tune(),
+                      trees = tune()) |>
+  set_engine("ranger") |>
+  set_mode("regression")
+```
+
+And we set up the workflow
+
+```{r}
+rf_wfl <- workflow() |>
+  add_recipe(store_rec) |>
+  add_model(rf_mod)
+```
+
+We define the grid for the tuning parameters
+
+```{r}
+# rf_grid <- grid_regular(mtry(),
+#                         levels = 5)
+```
+
+And we can fit it to the crossvalidation folds created.
+
+```{r}
+rf_fits <- rf_wfl|>
+  tune_grid(resamples = store_folds,
+            grid = c(5,5),
+            metrics = metric_set(rmse))
+```
+
+with these, we are going to get the best parameters, and fit it to the entire training set
+
+```{r}
+rf_best_param <- select_best(rf_fits, metric = "rmse")
+rf_best_param
+```
+Now we are going to refit on our entire data set using the best tuning parameters
+```{r}
+rf_final_wfl <- rf_wfl |>
+  finalize_workflow(rf_best_param)
+
+rf_final_fit <- rf_final_wfl |>
+  last_fit(store_split,
+           metrics = metric_set(rmse))
+
+rf_final_fit |>
+  collect_metrics()
+```
+### Model selection
+
+Now we are going to compare our metric ``RMSE` between both of the models, and based on the one that has the lowest value will be selected as the model to include in our API.
+
+```{r}
+rbind(
+  tree_final_fit |>
+    collect_metrics() |> 
+    mutate(Model = "Tree", .before = ".metric"), 
+  rf_final_fit |>
+    collect_metrics() |> 
+    mutate(Model = "RF", .before = ".metric")
+) |>
+  arrange(.metric, .estimate)
+```
+
+Based on the results, the best model is the random forest model.
+
+### Best model
+
+Now that we know that random forest model was the best to predict our testing set, we can fit it to the entire bike data set.
+
+```{r}
+
+rf_best_model_fit <- rf_final_wfl |>
+  fit(data = store_data)
+
+rf_best_model_fit
+
+```
+
