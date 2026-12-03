@@ -4,3 +4,62 @@ format: html
 
 ---
 
+## Introduction
+
+We are going to explore the online sales of the fictional data set from the US SuperStore.The data come from the [Sample Superstore data set](https://www.kaggle.com/datasets/juhi1994/superstore/data). Each row is an order for each product sold, with categorical variables (segment, region, state, category, sub category, ship mode) and numeric variables (sales, quantity, discount, profit), plus order and ship dates and ZIP codes.
+
+## Modeling
+
+### Data import and transformation
+
+We read the packages
+```{r}
+#|message: FALSE
+#|warning: FALSE
+library(tidyverse)
+library(tidymodels)
+library(readxl)
+library(janitor)
+library(lubridate)
+```
+
+
+First we are going to read the excel file, and transofrm the columns to make it easy to model.
+
+```{r}
+store_data <- read_excel("data/superstore_data.xls") |>
+  clean_names() |>
+  mutate(region = as.factor(region),
+         category = as.factor(category),
+         sub_category = as.factor(sub_category),
+         state = as.factor(state),
+         segment = as.factor(segment),
+         ship_mode = as.factor(ship_mode),
+         order_date = as_date(order_date),
+         ship_date = as_date(ship_date))
+
+store_data
+```
+
+We are going to predict the profit based on: segment, category, sales, and discount.
+
+### Split the data
+
+We are going to use tidymodels to split the data in a 70/30 train/test set. Also a seed will be stablished.
+
+```{r}
+set.seed(123)
+
+store_split <- initial_split(store_data, prop = 0.7)
+
+store_train <- training(store_split)
+store_test <- testing(store_split)
+```
+
+Now we are going to create the folds that are going to be used for the 5-fold cross-validation of the models.
+
+```{r}
+store_folds <- vfold_cv(store_train, v = 5)
+```
+
+The selected metric for this project is root mean squared error
