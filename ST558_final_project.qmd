@@ -21,6 +21,7 @@ library(tidymodels)
 library(readxl)
 library(janitor)
 library(lubridate)
+library(bundle)
 ```
 
 
@@ -181,12 +182,6 @@ rf_wfl <- workflow() |>
   add_model(rf_mod)
 ```
 
-We define the grid for the tuning parameters
-
-```{r}
-# rf_grid <- grid_regular(mtry(),
-#                         levels = 5)
-```
 
 And we can fit it to the crossvalidation folds created.
 
@@ -244,5 +239,60 @@ rf_best_model_fit <- rf_final_wfl |>
 
 rf_best_model_fit
 
+```
+
+Now we are going to use the plumber package to avoid running every time the random forest model in the api.
+
+We are going to bundle the fitted model and save it, using the `saveRDS` function.
+
+```{r}
+rf_bundle <- bundle(rf_best_model_fit)
+saveRDS(rf_bundle, "data/rf_bundle.rds")
+```
+
+also we are going to create an `.rds` file for the default values for the model, and the list of levels for the categorical variables.
+
+First we create  a helper function for the most frequent value, ensuring no NA values are counted.
+```{r}
+get_mode <- function(x) {
+  x <- x[!is.na(x)]
+  names(sort(table(x), decreasing = TRUE))[1]
+}
+```
+
+We define the numeric and the categorical variables as vectors.
+```{r}
+numeric_vars     <- c("sales", "discount")
+categorical_vars <- c("category", "segment")
+```
+
+Now we create a list with the default values, the levels of the categorical variables, and a list with the name of the numeric, and categorical variables.
+
+```{r}
+api_defaults <- list(
+  # Defaults: mean for numeric, most prevalent value for categorical
+  defaults = list(
+    sales    = mean(store_data$sales,    na.rm = TRUE),
+    discount = mean(store_data$discount, na.rm = TRUE),
+    category = get_mode(store_data$category),
+    segment  = get_mode(store_data$segment)
+  ),
+
+  # Valid categories, so the API can validate input and rebuild the factors
+  levels = list(
+    category = levels(as.factor(store_data$category)),
+    segment  = levels(as.factor(store_data$segment))
+  ),
+
+  numeric_vars     = numeric_vars,
+  categorical_vars = categorical_vars
+)
+api_defaults
+```
+
+And now we store it as an RDS object.
+
+```{r}
+saveRDS(api_defaults, "data/api_defaults.rds")
 ```
 
