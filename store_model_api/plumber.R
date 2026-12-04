@@ -67,3 +67,21 @@ function(req, res, sales = NULL, discount = NULL, category = NULL, segment = NUL
   )
 }
 
+# Example calls
+# 1) All default values (mean sales, mean discount, most frequent category and segment):
+#    http://127.0.0.1:12307/pred
+#
+# 2) Override the numeric predictors only:
+#    http://127.0.0.1:12307/pred?sales=250&discount=0.2
+#
+# 3) Override numeric and categorical predictors:
+#    http://127.0.0.1:12307/pred?sales=500&discount=0.1&category=Technology&segment=Corporate
+#
+
+#Info endpoint
+#* @get /info
+#* @serializer text
+
+function() {
+  "Yefrid Cordoba. More info: https://yefridc09.github.io/ST558_Final_Project/ST558_final_project.html"
+}

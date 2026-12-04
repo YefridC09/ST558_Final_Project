@@ -14,8 +14,8 @@ We are going to explore the online sales of the fictional data set from the US S
 
 We read the packages
 ```{r}
-#|message: FALSE
-#|warning: FALSE
+#| message: FALSE
+#| warning: FALSE
 library(tidyverse)
 library(tidymodels)
 library(readxl)
@@ -25,7 +25,7 @@ library(bundle)
 ```
 
 
-First we are going to read the excel file, and transofrm the columns to make it easy to model.
+First we are going to read the excel file, and transform the columns to make it easy to model.
 
 ```{r}
 store_data <- read_excel("data/superstore_data.xls") |>
