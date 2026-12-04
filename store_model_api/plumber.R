@@ -10,44 +10,60 @@
 library(plumber)
 library(tidymodels)
 library(ranger)
-library(plumber)
+library(bundle)
 
 rf_best_model_fit <- unbundle(readRDS("../data/rf_bundle.rds"))
 
 api_defaults     <- readRDS("../data/api_defaults.rds")
 defaults         <- api_defaults$defaults
 factor_levels    <- api_defaults$levels
-num_vars     <- api_defaults$numeric_vars
+num_vars     <- api_defaults$num_vars
 cat_vars <- api_defaults$categorical_vars
 #* @apiTitle SuperStore Data Set Predictive Modeling
 
-#* Echo back the input
-#* @param msg The message to echo
-#* @get /echo
-function(msg = "") {
-    list(msg = paste0("The message is: '", msg, "'"))
+
+#* Predict with default values for any predictor not supplied
+#* @param sales Numeric.
+#* @param discount Numeric.
+#* @param category Categorical.
+#* @param segment Categorical.
+#* @get /pred
+function(req, res, sales = NULL, discount = NULL, category = NULL, segment = NULL) {
+  
+  newdata <- defaults
+  
+  # Numeric inputs
+  if (!is.null(sales)){
+    newdata$sales    <- as.numeric(sales)
+    }
+  if (!is.null(discount)){
+    newdata$discount <- as.numeric(discount)
+    }
+  
+  if (anyNA(c(newdata$sales, newdata$discount))) {
+    res$status <- 400
+    return(list(error = "sales and discount must be numeric"))
+  }
+  
+  # Categorical inputs
+  if (!is.null(category)) newdata$category <- category
+  if (!is.null(segment))  newdata$segment  <- segment
+  
+  for (v in cat_vars) {
+    if (!newdata[[v]] %in% factor_levels[[v]]) {
+      res$status <- 400
+      return(list(error = paste0("Invalid value for '", v, "'"),
+                  valid_values = factor_levels[[v]]))
+    }
+    newdata[[v]] <- factor(newdata[[v]], levels = factor_levels[[v]])
+  }
+  
+  newdata <- tibble::as_tibble(newdata)
+  pred    <- predict(rf_best_model_fit, newdata)[[1]]
+  
+  list(
+    inputs     = as.list(newdata),
+    prediction = if (is.factor(pred)) as.character(pred) else pred
+  )
 }
 
-#* Plot a histogram
-#* @serializer png
-#* @get /plot
-function() {
-    rand <- rnorm(100)
-    hist(rand)
-}
-
-#* Return the sum of two numbers
-#* @param a The first number to add
-#* @param b The second number to add
-#* @post /sum
-function(a, b) {
-    as.numeric(a) + as.numeric(b)
-}
-
-# Programmatically alter your API
-#* @plumber
-function(pr) {
-    pr %>%
-        # Overwrite the default serializer to return unboxed JSON
-        pr_set_serializer(serializer_unboxed_json())
-}

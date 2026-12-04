@@ -232,9 +232,17 @@ Based on the results, the best model is the random forest model.
 
 Now that we know that random forest model was the best to predict our testing set, we can fit it to the entire bike data set.
 
+The recipe is going to be changed so i use just the values provided in the api
+
 ```{r}
 
+# Tell the recipe that ID columns are not required when predicting
+store_rec_api <- store_rec |>
+  update_role_requirements(role = "ID", bake = FALSE)
+
+# Swap the recipe in the already-finalized (tuned) workflow, then fit on all data
 rf_best_model_fit <- rf_final_wfl |>
+  update_recipe(store_rec_api) |>
   fit(data = store_data)
 
 rf_best_model_fit
